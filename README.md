@@ -16,7 +16,7 @@ python -m venv .venv
 .venv/bin/python -m pytest tests/test_smoke.py -q
 ```
 
-The smoke tests set sentinel environment values, initialize local SQLite files, and remove `listings.db`, `valuations.db`, and `consignment.db` in their teardown. Run them only in a disposable checkout without valuable files under those names or a local `.env`. They cover application import, `/health`, and unauthenticated draft access; they do not verify image analysis, external APIs, OAuth, or publishing. See [SETUP_GUIDE.md](SETUP_GUIDE.md) for the current entry point and its limits.
+The smoke tests set sentinel environment values, initialize local SQLite files, and remove `listings.db`, `valuations.db`, and `consignment.db` in their teardown. Run them only in a disposable checkout without valuable files under those names or a local `.env`. They cover application import, `/health`, and API authentication checks (unauthenticated and invalid-key requests return HTTP 401); they do not verify image analysis, external APIs, OAuth, or publishing. See [SETUP_GUIDE.md](SETUP_GUIDE.md) for the current entry point and its limits.
 
 ## Core workflow
 
@@ -63,13 +63,21 @@ Product intake → Vision/Gemini analysis → structured item data
 
 The project is being developed as an applied AI reliability lab: model output is treated as a candidate, then validated, enriched, transformed, and gated by deterministic application logic. The goal is reproducible, measurable AI behavior rather than prompt-only demos.
 
+## Security hardening status
+
+The default branch currently demonstrates API-key authentication and regression tests; it should not be described as having the complete local-session and human-approval security design.
+
+[Draft PR #253](https://github.com/JenR8ed/AI-List-Assist/pull/253) proposes local UI sessions, CSRF protection, server-side draft approval gates, and publishing disabled by default. It remains **open and in draft**, pending human security review. Those proposed changes are not part of the default branch unless and until the PR is reviewed and merged.
+
 ## Security boundary
 
 The application reads integration configuration from its environment and contains routes with consequential marketplace actions. Authentication, request validation, and publishing safeguards need a separate security review before any deployment or credential-based test. The offline smoke tests do not establish production readiness.
 
+Do not configure real marketplace credentials for local fixture tests. No live OAuth or end-to-end marketplace publishing verification is claimed.
+
 ## Related JenR8ed work
 
-- jenr8ed-deploy-kit — deployment/governance layer
+- [jenr8ed-deploy-kit](https://github.com/JenR8ed/jenr8ed-deploy-kit) — deployment/governance layer
 - [Engineering portfolio](https://jenr8edai.com/) — primary public destination
 
 **Jennifer McKinley / JenR8ed — AI Engineer · SDET Architect · Agentic Systems Builder**
