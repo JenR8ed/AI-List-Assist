@@ -237,18 +237,24 @@ class ConversationOrchestrator:
         # Dimensions
         if "dimension" in question.lower():
             # Extract dimensions like "12x8x3" or "12 x 8 x 3"
+            dimension_pattern = (
+                r'(?<![0-9])([0-9]{1,8})\s*x\s*'
+                r'([0-9]{1,8})\s*x\s*([0-9]{1,8})(?![0-9])'
+            )
             dim_match = re.search(
-                r'(?<![0-9])([0-9]{1,8})\s*x\s*([0-9]{1,8})\s*x\s*([0-9]{1,8})(?![0-9])',
-                answer,
+                dimension_pattern, answer
             )
             if dim_match:
                 extracted["dimensions"] = f"{dim_match.group(1)} x {dim_match.group(2)} x {dim_match.group(3)}"
         
         # Weight
         if "weight" in question.lower():
+            weight_pattern = (
+                r'(?<![0-9])([0-9]{1,8}(?:\.[0-9]{1,6})?)\s*'
+                r'(lbs?|pounds?|kgs?|kilograms?|oz|ounces?)\b'
+            )
             weight_match = re.search(
-                r'(?<![0-9])([0-9]{1,8}(?:\.[0-9]{1,6})?)\s*(lbs?|pounds?|kgs?|kilograms?|oz|ounces?)\b',
-                answer_lower,
+                weight_pattern, answer_lower
             )
             if weight_match:
                 extracted["weight"] = f"{weight_match.group(1)} {weight_match.group(2)}"
