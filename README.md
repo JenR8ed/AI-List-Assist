@@ -69,7 +69,7 @@ The application reads integration configuration from its environment and contain
 
 ## Local session-authenticated draft review
 
-The local UI uses a server-side Flask session; the API bearer key remains for server-to-server requests. Configure `LOCAL_UI_PASSWORD` with a strong value and visit `/login` before using the dashboard. For an explicitly localhost-only HTTP setup, use `LOCAL_HTTP_DEV=1`; otherwise the session cookie requires HTTPS. Browser requests use a CSRF token and never receive `API_KEY`.
+The local UI uses Flask's signed-cookie session (not server-side session storage); the API bearer key remains for server-to-server requests. Configure `LOCAL_UI_PASSWORD` with a strong value and visit `/login` before using the dashboard. For an explicitly localhost-only HTTP setup, use `LOCAL_HTTP_DEV=1`; otherwise the session cookie requires HTTPS. Browser requests use a CSRF token and never receive `API_KEY`.
 
 Publishing is **disabled by default** (`ENABLE_EBAY_PUBLISHING=0`). An approved status must be persisted on a validated listing draft before the publishing endpoint can proceed when explicitly enabled. The legacy valuation-to-publish shortcut returns HTTP 410. These safeguards do not establish production readiness or complete the eBay OAuth callback.
 
