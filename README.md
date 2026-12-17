@@ -63,12 +63,6 @@ Product intake → Vision/Gemini analysis → structured item data
 
 The project is being developed as an applied AI reliability lab: model output is treated as a candidate, then validated, enriched, transformed, and gated by deterministic application logic. The goal is reproducible, measurable AI behavior rather than prompt-only demos.
 
-## Security hardening status
-
-The default branch currently demonstrates API-key authentication and regression tests; it should not be described as having the complete local-session and human-approval security design.
-
-[Draft PR #253](https://github.com/JenR8ed/AI-List-Assist/pull/253) proposes local UI sessions, CSRF protection, server-side draft approval gates, and publishing disabled by default. It remains **open and in draft**, pending human security review. Those proposed changes are not part of the default branch unless and until the PR is reviewed and merged.
-
 ## Security boundary
 
 The application reads integration configuration from its environment and contains routes with consequential marketplace actions. Authentication, request validation, and publishing safeguards need a separate security review before any deployment or credential-based test. The offline smoke tests do not establish production readiness.
