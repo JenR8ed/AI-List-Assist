@@ -79,6 +79,19 @@ class TestConversationOrchestrator(unittest.TestCase):
                 result = self.orchestrator._extract_info_from_answer(question, answer)
                 self.assertEqual(result.get("weight"), expected)
 
+    def test_measurement_parsing_rejects_oversized_numeric_components(self):
+        oversized_number = "9" * 9
+
+        dimensions = self.orchestrator._extract_info_from_answer(
+            "What are the dimensions?", f"{oversized_number} x 8 x 3"
+        )
+        weight = self.orchestrator._extract_info_from_answer(
+            "What is the weight?", f"{oversized_number} lbs"
+        )
+
+        self.assertNotIn("dimensions", dimensions)
+        self.assertNotIn("weight", weight)
+
     def test_extract_info_price(self):
         tests = [
             ("What price?", "I want $50", 50.0),

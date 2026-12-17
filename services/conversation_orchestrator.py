@@ -9,6 +9,18 @@ import uuid
 import re
 
 
+def _contains_oversized_integer(value: str) -> bool:
+    digit_count = 0
+    for character in value:
+        if "0" <= character <= "9":
+            digit_count += 1
+            if digit_count > 8:
+                return True
+        else:
+            digit_count = 0
+    return False
+
+
 class ConversationOrchestrator:
     """Orchestrates AI-driven conversation to gather listing information."""
     
@@ -225,13 +237,25 @@ class ConversationOrchestrator:
         # Dimensions
         if "dimension" in question.lower():
             # Extract dimensions like "12x8x3" or "12 x 8 x 3"
-            dim_match = re.search(r'(\d+)\s*x\s*(\d+)\s*x\s*(\d+)', answer)
+            dimension_pattern = (
+                r'(?<![0-9])([0-9]{1,8})\s*x\s*'
+                r'([0-9]{1,8})\s*x\s*([0-9]{1,8})(?![0-9])'
+            )
+            dim_match = re.search(
+                dimension_pattern, answer
+            )
             if dim_match:
                 extracted["dimensions"] = f"{dim_match.group(1)} x {dim_match.group(2)} x {dim_match.group(3)}"
         
         # Weight
         if "weight" in question.lower():
-            weight_match = re.search(r'(\d+(?:\.\d+)?)\s*(lbs?|pounds?|kgs?|kilograms?|oz|ounces?)', answer_lower)
+            weight_pattern = (
+                r'(?<![0-9])([0-9]{1,8}(?:\.[0-9]{1,6})?)\s*'
+                r'(lbs?|pounds?|kgs?|kilograms?|oz|ounces?)\b'
+            )
+            weight_match = re.search(
+                weight_pattern, answer_lower
+            )
             if weight_match:
                 extracted["weight"] = f"{weight_match.group(1)} {weight_match.group(2)}"
         
@@ -243,8 +267,12 @@ class ConversationOrchestrator:
         
         # Dimensions (fallback/alternative)
         if "dimension" in question.lower() and "dimensions" not in extracted:
-            # Try to extract numbers (simple pattern)
-            numbers = re.findall(r'\d+\.?\d*', answer)
+            numbers = []
+            if not _contains_oversized_integer(answer):
+                numbers = re.findall(
+                    r'(?<![0-9])([0-9]{1,8}(?:\.[0-9]{1,8})?)(?![0-9])',
+                    answer,
+                )
             if len(numbers) >= 2:
                 extracted["dimensions"] = " x ".join(numbers[:3])
         
