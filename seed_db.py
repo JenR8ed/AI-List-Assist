@@ -1,7 +1,7 @@
 import os
 import time
 import requests
-import psycopg2
+import psycopg
 import redis
 
 # Wait for DB to be really ready
@@ -42,7 +42,7 @@ if not pg_user or not pg_password:
 conn = None
 for i in range(15):
     try:
-        conn = psycopg2.connect(
+        conn = psycopg.connect(
             dbname=pg_dbname,
             user=pg_user,
             password=pg_password,
@@ -72,11 +72,11 @@ cur.execute('''
 conn.commit()
 print("Postgres table created or already exists!")
 
-perplexity_key = os.environ.get("PERPLEXITY_API_KEY", "mock_key_if_missing")
+perplexity_key = os.environ.get("PERPLEXITY_API_KEY")
 
-print(f"Using PERPLEXITY_API_KEY: [REDACTED]")
+print(f"PERPLEXITY_API_KEY set: {bool(perplexity_key)}")
 
-if perplexity_key and perplexity_key != "mock_key_if_missing":
+if perplexity_key:
     try:
         url = "https://api.perplexity.ai/chat/completions"
         payload = {
