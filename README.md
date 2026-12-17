@@ -16,7 +16,7 @@ python -m venv .venv
 .venv/bin/python -m pytest tests/test_smoke.py -q
 ```
 
-The smoke tests set sentinel environment values, initialize local SQLite files, and remove `listings.db`, `valuations.db`, and `consignment.db` in their teardown. Run them only in a disposable checkout without valuable files under those names or a local `.env`. They cover application import, `/health`, and unauthenticated draft access; they do not verify image analysis, external APIs, OAuth, or publishing. See [SETUP_GUIDE.md](SETUP_GUIDE.md) for the current entry point and its limits.
+The smoke tests set sentinel environment values, initialize local SQLite files, and remove `listings.db`, `valuations.db`, and `consignment.db` in their teardown. Run them only in a disposable checkout without valuable files under those names or a local `.env`. They cover application import, `/health`, and API authentication checks (unauthenticated and invalid-key requests return HTTP 401); they do not verify image analysis, external APIs, OAuth, or publishing. See [SETUP_GUIDE.md](SETUP_GUIDE.md) for the current entry point and its limits.
 
 ## Core workflow
 
@@ -77,7 +77,7 @@ Do not configure real marketplace credentials for local fixture tests. The UI do
 
 ## Related JenR8ed work
 
-- jenr8ed-deploy-kit — deployment/governance layer
+- [jenr8ed-deploy-kit](https://github.com/JenR8ed/jenr8ed-deploy-kit) — deployment/governance layer
 - [Engineering portfolio](https://jenr8edai.com/) — primary public destination
 
 **Jennifer McKinley / JenR8ed — AI Engineer · SDET Architect · Agentic Systems Builder**
