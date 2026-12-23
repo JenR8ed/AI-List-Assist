@@ -30,6 +30,7 @@ from services.valuation_service import ValuationService
 from services.ebay_category_service import EBayCategoryService
 from services.draft_image_manager import DraftImageManager
 from services.category_detail_generator import CategoryDetailGenerator
+from services.confidence_gate import ConfidenceGate, EvalTraceLogger
 
 # Load environment variables
 load_dotenv()
@@ -72,6 +73,7 @@ valuation_service = ValuationService(use_sandbox=True)
 category_service = EBayCategoryService()
 category_generator = CategoryDetailGenerator()
 draft_image_manager = DraftImageManager()
+confidence_gate = ConfidenceGate(traces=EvalTraceLogger(os.getenv('EVAL_TRACE_PATH') or None))
 logger.info("Database and services initialized")
 
 conversation_orchestrator = None
@@ -307,6 +309,9 @@ async def analyze_image():
                     content_type,
                     item.to_dict()
                 )
+                gate = await confidence_gate.evaluate(
+                    valuation.item_id, valuation.confidence,
+                    valuation.to_dict(), source="valuation")
                 valuations.append(valuation)
                 item_results.append({
                     "item_id": valuation.item_id,
@@ -314,6 +319,9 @@ async def analyze_image():
                     "estimated_value": valuation.estimated_value,
                     "worth_listing": valuation.worth_listing,
                     "profitability": valuation.profitability.value,
+                    "confidence": valuation.confidence,
+                    "review_route": gate["route"],
+                    "queued_for_review": gate["queued_for_review"],
                     "status": "success"
                 })
                 logger.info(f"Valued item {item.item_id}: {valuation.item_name}")

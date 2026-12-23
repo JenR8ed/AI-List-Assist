@@ -54,6 +54,7 @@ class ValuationService:
 
         keywords = f"{brand} {item_name}".strip()
         estimated_value = 19.99  # Base fallback
+        comparable_count = 0
 
         token = self._get_access_token()
         if token and keywords:
@@ -82,6 +83,7 @@ class ValuationService:
                             if price_val:
                                 total_price += float(price_val)
                                 count += 1
+                        comparable_count = count
                         if count > 0:
                             estimated_value = round((total_price / count), 2)
                             logger.debug(f"DEBUG VALUATION: Calculated 90-day avg for '{keywords}': ${estimated_value}")
@@ -102,9 +104,10 @@ class ValuationService:
             profitability=profitability,
             resale_score=7,
             recommended_platforms=["eBay"],
-            confidence=0.85,
+            confidence=(0.9 if comparable_count >= 5 else 0.85 if comparable_count >= 3
+                        else 0.7 if comparable_count >= 1 else 0.5),
             worth_listing=(estimated_value > 10.0),
-            key_factors=["Based on 90-day moving average of sold eBay listings"],
+            key_factors=[f"Based on {comparable_count} comparable eBay listing(s)"],
             risks=[],
             listing_tips=[],
             condition_notes="Assumes typical used condition",
