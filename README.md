@@ -26,6 +26,39 @@ Product intake → Vision/Gemini analysis → structured item data
 → listing synthesis → human review → eBay workflow
 ```
 
+## Product design: ListAI user flow (v2.4)
+
+The design spec for AI List Assist's target experience covers three personas — Bulk Reseller, Consumer, and Admin — across 24 steps, with AI touch-points mapped per persona and a human-in-the-loop review queue before anything publishes.
+
+![ListAI user flow v2.4](docs/images/listai-user-flow-v2.4.png)
+
+[View the design spec in Figma](https://www.figma.com/design/mUfNF7KApp6SRXZBcPpSka/AI-List-Assist-Android-Med)
+
+> This is a design specification, not a description of shipped functionality. The table below separates what is implemented today from what is designed.
+
+### Implemented vs designed
+
+| Capability | Status |
+|---|---|
+| Still-image intake and structured item extraction | Implemented |
+| Evidence-based confidence scoring with a 0.85 review gate | Implemented |
+| Human-in-the-loop review queue for low-confidence items | Implemented (in-process; no persistence/UI yet) |
+| Eval traces and confidence logging | Implemented |
+| Image prompt-injection guardrail | Implemented (pattern-based) |
+| Publishing disabled by default; persisted approval required | Implemented |
+| Bulk import (CSV manifest / ZIP photos, 50–500+ items/session) | Designed |
+| AI batch processing at ~40 items/min | Designed |
+| Category mapping suggestions | Designed (taxonomy mapping exists; suggestion UX designed) |
+| Pricing from 90-day sold comparables with margin floor | Designed |
+| Schedule & publish | Designed |
+| Performance dashboard | Designed |
+| Admin persona (model config, listing moderation) | Designed |
+| Consumer persona flow | Designed |
+
+### Why the review queue is the centerpiece
+
+Model output is treated as a candidate, not a decision. Items below the confidence threshold route to a human before any listing action, and publishing stays disabled unless explicitly enabled with a persisted approval. The design extends that same boundary to bulk workflows: automation proposes, a human approves, then the system publishes.
+
 ## Current engineering focus
 
 - Multimodal image/OCR analysis and structured extraction
