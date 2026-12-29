@@ -81,7 +81,7 @@ listing_engine = None
 ebay_integration = None
 
 try:
-    conversation_orchestrator = ConversationOrchestrator()
+    conversation_orchestrator = ConversationOrchestrator(category_service=category_service)
     listing_engine = ListingSynthesisEngine()
     ebay_integration = eBayIntegration(use_sandbox=True)
     logger.info("Other services initialized")
@@ -417,13 +417,14 @@ def start_conversation():
         return jsonify({"error": "item_id required"}), 400
 
     try:
-        state = conversation_orchestrator.start_conversation(item_id, initial_data)
+        state = conversation_orchestrator.start_conversation(item_id, initial_data, suggested_fields=data.get('suggested_fields'))
         return jsonify({
-            "success": True,
-            "session_id": state.session_id,
-            "question": state.current_question,
-            "confidence": state.confidence,
-            "is_complete": state.is_complete
+            "success": True, "session_id": state.session_id,
+            "question": state.current_question, "confidence": state.confidence,
+            "is_complete": state.is_complete,
+            "next_prompt": state.next_prompt.to_dict() if state.next_prompt else None,
+            "missing_required": state.missing_required, "draft_ready": state.draft_ready,
+            "known_fields": state.known_fields
         })
     except Exception as e:
         logger.exception("API Error"); return jsonify({"error": "An internal server error occurred."}), 500
@@ -437,20 +438,26 @@ def answer_question():
         return jsonify({"error": "No JSON data provided"}), 400
 
     session_id = data.get('session_id')
-    answer = data.get('answer')
-
-    if not session_id or not answer:
-        return jsonify({"error": "session_id and answer required"}), 400
-
+    if not session_id:
+        return jsonify({"error": "session_id required"}), 400
     try:
-        state = conversation_orchestrator.process_answer(session_id, answer)
+        if data.get('action') == 'skip' and data.get('field'):
+            state = conversation_orchestrator.skip_field(session_id, data['field'])
+        elif data.get('field') is not None and 'value' in data:
+            state = conversation_orchestrator.accept_selection(session_id, data['field'], data['value'])
+        elif data.get('answer'):
+            state = conversation_orchestrator.process_answer(session_id, data['answer'])
+        else:
+            return jsonify({"error": "answer, field/value, or skip action required"}), 400
         return jsonify({
-            "success": True,
-            "question": state.current_question,
-            "confidence": state.confidence,
-            "is_complete": state.is_complete,
-            "known_fields": state.known_fields
+            "success": True, "session_id": state.session_id,
+            "question": state.current_question, "confidence": state.confidence,
+            "is_complete": state.is_complete, "known_fields": state.known_fields,
+            "next_prompt": state.next_prompt.to_dict() if state.next_prompt else None,
+            "missing_required": state.missing_required, "draft_ready": state.draft_ready
         })
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
         logger.exception("API Error")
         return jsonify({"error": "An internal server error occurred."}), 500

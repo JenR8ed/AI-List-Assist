@@ -4,7 +4,7 @@ Manages progressive questioning to gather missing listing details.
 """
 
 from typing import Dict, List, Optional, Any
-from shared.models import ConversationState
+from shared.models import ConversationState, NextPrompt, PromptOption
 import uuid
 import re
 
@@ -49,11 +49,17 @@ class ConversationOrchestrator:
         "purchase_date"
     ]
     
-    def __init__(self):
-        """Initialize conversation orchestrator."""
+    MAX_FIELD_ATTEMPTS = 2
+    FIELD_OPTIONS = {
+        "condition": ["New", "Used", "Seller refurbished", "For parts or not working"],
+        "is_complete": [True, False], "has_box": [True, False], "has_manual": [True, False],
+    }
+
+    def __init__(self, category_service=None):
         self.sessions: Dict[str, ConversationState] = {}
+        self.category_service = category_service
     
-    def start_conversation(self, item_id: str, initial_data: Dict[str, Any]) -> ConversationState:
+    def start_conversation(self, item_id: str, initial_data: Dict[str, Any], suggested_fields: Optional[Dict[str, Any]] = None) -> ConversationState:
         """
         Start a new conversation session for an item.
         
@@ -71,55 +77,130 @@ class ConversationOrchestrator:
         unknown_fields = self._determine_unknown_fields(known_fields)
         
         state = ConversationState(
-            session_id=session_id,
-            item_id=item_id,
-            known_fields=known_fields,
-            unknown_fields=unknown_fields,
-            confidence=self._calculate_confidence(known_fields)
-        )
-        
-        # Generate first question
+            session_id=session_id, item_id=item_id, known_fields=known_fields,
+            unknown_fields=unknown_fields, suggested_fields=dict(suggested_fields or {}))
+        self._load_required_aspects(state)
+        self._refresh(state)
         state.current_question = self._generate_question(state)
         state.questions_asked.append(state.current_question)
+        self._set_next_prompt(state)
         
         self.sessions[session_id] = state
         return state
     
     def process_answer(self, session_id: str, answer: str) -> ConversationState:
-        """
-        Process user's answer and generate next question.
-        
-        Args:
-            session_id: Session identifier
-            answer: User's answer to current question
-        
-        Returns:
-            Updated ConversationState
-        """
         if session_id not in self.sessions:
             raise ValueError(f"Session {session_id} not found")
-        
         state = self.sessions[session_id]
-        
-        # Extract information from answer
-        extracted = self._extract_info_from_answer(state.current_question, answer)
-        state.known_fields.update(extracted)
-        
-        # Update unknown fields
-        state.unknown_fields = self._determine_unknown_fields(state.known_fields)
-        state.confidence = self._calculate_confidence(state.known_fields)
-        
-        # Check if we have enough information
+        active = state.next_prompt.field if state.next_prompt else None
+        extracted = self._extract_info_from_answer(state.current_question or "", answer)
+        if not extracted and active and active not in self.FIELD_OPTIONS and answer and answer.strip():
+            # Plain text for non-regex open fields (category, brand, aspects, ...)
+            extracted = {active: answer.strip()}
+        if extracted:
+            state.known_fields.update(extracted)
+            for f in extracted: state.attempts.pop(f, None)
+            if any(f in ("category", "category_id") for f in extracted):
+                self._load_required_aspects(state)
+        elif active:
+            state.attempts[active] = state.attempts.get(active, 0) + 1
+        self._refresh(state)
         if self._has_sufficient_data(state):
-            state.is_complete = True
-            state.current_question = None
+            state.is_complete = True; state.current_question = None; state.next_prompt = None
         else:
-            # Generate next question
             state.current_question = self._generate_question(state)
             state.questions_asked.append(state.current_question)
-        
+            self._set_next_prompt(state)
+            if active and state.next_prompt and state.next_prompt.field == active and state.attempts.get(active, 0) >= self.MAX_FIELD_ATTEMPTS:
+                state.next_prompt.manual_fallback = True
         return state
-    
+
+    def accept_selection(self, session_id: str, field_name: str, value: Any) -> ConversationState:
+        if session_id not in self.sessions: raise ValueError(f"Session {session_id} not found")
+        state = self.sessions[session_id]
+        if field_name == "price":
+            try: value = float(value)
+            except (TypeError, ValueError): raise ValueError("price must be a positive number")
+            if value <= 0: raise ValueError("price must be greater than 0")
+        elif isinstance(value, str): value = value.strip()
+        state.known_fields[field_name] = value
+        state.attempts.pop(field_name, None)
+        if field_name in state.skipped_fields: state.skipped_fields.remove(field_name)
+        if field_name in ("category", "category_id"): self._load_required_aspects(state)
+        self._refresh(state); self._advance(state); return state
+
+    def skip_field(self, session_id: str, field_name: str) -> ConversationState:
+        if session_id not in self.sessions: raise ValueError(f"Session {session_id} not found")
+        state = self.sessions[session_id]
+        if field_name in self.REQUIRED_FIELDS or field_name in [a["name"] for a in state.required_aspects]:
+            raise ValueError(f"Cannot skip required field: {field_name}")
+        if field_name not in state.skipped_fields: state.skipped_fields.append(field_name)
+        self._refresh(state); self._advance(state); return state
+
+    def build_draft_payload(self, session_id: str) -> Dict[str, Any]:
+        if session_id not in self.sessions: raise ValueError(f"Session {session_id} not found")
+        state = self.sessions[session_id]; self._refresh(state)
+        return {"status": "draft", "session_id": session_id, "item_id": state.item_id,
+                "fields": dict(state.known_fields), "missing_required": list(state.missing_required),
+                "draft_ready": state.draft_ready, "confidence": state.confidence}
+
+    def _advance(self, state):
+        if self._has_sufficient_data(state):
+            state.is_complete = True; state.current_question = None; state.next_prompt = None
+        else:
+            state.is_complete = False
+            state.current_question = self._generate_question(state)
+            state.questions_asked.append(state.current_question); self._set_next_prompt(state)
+
+    def _load_required_aspects(self, state):
+        state.required_aspects = []
+        cid = state.known_fields.get("category_id") or state.known_fields.get("category")
+        if not cid or not self.category_service: return
+        try: raw = self.category_service.get_category_aspects(str(cid)) or {}
+        except Exception: return
+        items = raw.get("required", []) if isinstance(raw, dict) else raw
+        for a in items or []:
+            if isinstance(a, str): state.required_aspects.append({"name": a, "input_mode": "FREETEXT", "allowed_values": []})
+            elif isinstance(a, dict) and a.get("name"):
+                state.required_aspects.append({"name": a["name"],
+                    "input_mode": a.get("input_mode", a.get("mode", "FREETEXT")),
+                    "allowed_values": a.get("allowed_values", a.get("values", [])) or []})
+
+    def _missing_required(self, state):
+        req = list(self.REQUIRED_FIELDS) + [a["name"] for a in state.required_aspects]
+        return [f for f in req if f not in state.known_fields]
+
+    def _refresh(self, state):
+        state.unknown_fields = [f for f in self._determine_unknown_fields(state.known_fields) if f not in state.skipped_fields]
+        state.missing_required = self._missing_required(state)
+        state.draft_ready = len(state.missing_required) == 0
+        state.confidence = self._calculate_confidence(state.known_fields, state)
+
+    def _active_field(self, state):
+        # Required first (incl. aspects), then priority optional, then rest
+        for f in self.REQUIRED_FIELDS:
+            if f in state.missing_required: return f
+        for a in state.required_aspects:
+            if a["name"] in state.missing_required: return a["name"]
+        for f in ["condition","functional_issues","visible_damage","is_complete","has_box","dimensions","weight"]:
+            if f in state.unknown_fields: return f
+        return state.unknown_fields[0] if state.unknown_fields else None
+
+    def _set_next_prompt(self, state):
+        f = self._active_field(state)
+        if not f: state.next_prompt = None; return
+        aspect = next((a for a in state.required_aspects if a["name"] == f), None)
+        required = f in self.REQUIRED_FIELDS or aspect is not None
+        vals = (aspect or {}).get("allowed_values") or self.FIELD_OPTIONS.get(f, [])
+        input_type = "select" if vals else ("number" if f == "price" else "text")
+        state.next_prompt = NextPrompt(field=f, label=f.replace("_", " ").title(),
+            input_type=input_type, required=required,
+            question=self._create_question_for_field(f, state),
+            options=[PromptOption(value=v, label=str(v)) for v in vals],
+            suggested_value=state.suggested_fields.get(f), skip_allowed=not required,
+            manual_fallback=state.attempts.get(f, 0) >= self.MAX_FIELD_ATTEMPTS)
+        state.current_question = state.next_prompt.question
+
     def get_state(self, session_id: str) -> Optional[ConversationState]:
         """Get current conversation state."""
         return self.sessions.get(session_id)
@@ -130,55 +211,26 @@ class ConversationOrchestrator:
         known = set(known_fields.keys())
         return sorted(list(all_fields - known))
     
-    def _calculate_confidence(self, known_fields: Dict[str, Any]) -> float:
-        """Calculate confidence score based on known fields."""
-        required_count = sum(1 for f in self.REQUIRED_FIELDS if f in known_fields)
-        optional_count = sum(1 for f in self.OPTIONAL_FIELDS if f in known_fields)
-        
-        required_score = required_count / len(self.REQUIRED_FIELDS)
-        optional_score = optional_count / len(self.OPTIONAL_FIELDS) * 0.3  # 30% weight
-        
+    def _calculate_confidence(self, known_fields: Dict[str, Any], state: Optional[ConversationState] = None) -> float:
+        req = list(self.REQUIRED_FIELDS) + ([a["name"] for a in state.required_aspects] if state else [])
+        required_score = (sum(1 for f in req if f in known_fields) / len(req) * 0.7) if req else 0.7
+        optional = [f for f in self.OPTIONAL_FIELDS if not state or f not in state.skipped_fields]
+        optional_score = (sum(1 for f in optional if f in known_fields) / len(optional) * 0.3) if optional else 0.3
         return min(1.0, required_score + optional_score)
-    
+
     def _has_sufficient_data(self, state: ConversationState) -> bool:
         """Check if we have enough data to create a listing."""
         # Must have all required fields
-        for field in self.REQUIRED_FIELDS:
-            if field not in state.known_fields:
-                return False
+        if self._missing_required(state):
+            return False
         
         # Should have at least 60% confidence
         return state.confidence >= 0.6
     
     def _generate_question(self, state: ConversationState) -> str:
-        """Generate the next question to ask."""
-        # Priority order for questions
-        priority_fields = [
-            "condition",
-            "functional_issues",
-            "visible_damage",
-            "is_complete",
-            "has_box",
-            "dimensions",
-            "weight"
-        ]
-        
-        # Find highest priority unknown field
-        for field in priority_fields:
-            if field in state.unknown_fields:
-                return self._create_question_for_field(field, state)
-        
-        # If no priority fields, ask about first unknown required field
-        for field in state.unknown_fields:
-            if field in self.REQUIRED_FIELDS:
-                return self._create_question_for_field(field, state)
-        
-        # Ask about any remaining field
-        if state.unknown_fields:
-            return self._create_question_for_field(state.unknown_fields[0], state)
-        
-        return "Is there anything else you'd like to add about this item?"
-    
+        f = self._active_field(state)
+        return self._create_question_for_field(f, state) if f else "Is there anything else you'd like to add about this item?"
+
     def _create_question_for_field(self, field: str, state: ConversationState) -> str:
         """Create a natural language question for a specific field."""
         item_name = state.known_fields.get("item_name", "this item")

@@ -175,3 +175,45 @@ class TestConversationOrchestrator(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class TestStructuredIntake(unittest.TestCase):
+    def setUp(self): self.o = ConversationOrchestrator()
+    def test_accept_selection(self):
+        s = self.o.start_conversation("i1", {"item_name": "Shoes"})
+        self.o.accept_selection(s.session_id, "condition", "Used")
+        self.o.accept_selection(s.session_id, "price", "49.99")
+        st = self.o.accept_selection(s.session_id, "category", " 11450 ")
+        self.assertEqual(st.known_fields["condition"], "Used")
+        self.assertEqual(st.known_fields["price"], 49.99)
+        self.assertEqual(st.known_fields["category"], "11450")
+        self.assertTrue(st.draft_ready)
+    def test_invalid_price(self):
+        s = self.o.start_conversation("i1", {})
+        with self.assertRaises(ValueError): self.o.accept_selection(s.session_id, "price", 0)
+        with self.assertRaises(ValueError): self.o.accept_selection(s.session_id, "price", -5)
+    def test_dynamic_aspects_and_draft_ready(self):
+        svc = MagicMock(); svc.get_category_aspects.return_value = {"required": [{"name": "Brand", "input_mode": "SELECTION_ONLY", "allowed_values": ["Nike"]}]}
+        o = ConversationOrchestrator(category_service=svc)
+        s = o.start_conversation("i1", {"item_name": "Shoes", "condition": "Used", "price": 10, "category_id": "11450"})
+        svc.get_category_aspects.assert_called_with("11450")
+        self.assertIn("Brand", s.missing_required); self.assertFalse(s.draft_ready)
+        st = o.accept_selection(s.session_id, "Brand", "Nike")
+        # category core field still missing
+        self.assertFalse(st.draft_ready)
+        st = o.accept_selection(s.session_id, "category", "11450")
+        self.assertTrue(st.draft_ready)
+        self.assertEqual(o.build_draft_payload(s.session_id)["status"], "draft")
+    def test_skip(self):
+        svc = MagicMock(); svc.get_category_aspects.return_value = {"required": [{"name": "Brand"}]}
+        o = ConversationOrchestrator(category_service=svc)
+        s = o.start_conversation("i1", {"category_id": "1"})
+        st = o.skip_field(s.session_id, "color"); self.assertIn("color", st.skipped_fields)
+        with self.assertRaises(ValueError): o.skip_field(s.session_id, "price")
+        with self.assertRaises(ValueError): o.skip_field(s.session_id, "Brand")
+    def test_loop_prevention(self):
+        s = self.o.start_conversation("i1", {"item_name": "X"})
+        self.assertEqual(s.next_prompt.field, "condition")
+        self.o.process_answer(s.session_id, "banana")
+        st = self.o.process_answer(s.session_id, "potato")
+        self.assertEqual(st.attempts["condition"], 2)
+        self.assertTrue(st.next_prompt.manual_fallback)
