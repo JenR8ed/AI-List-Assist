@@ -113,6 +113,33 @@ class ItemValuation:
 
 
 @dataclass
+class PromptOption:
+    value: Any
+    label: str
+    def to_dict(self) -> Dict[str, Any]:
+        return {"value": self.value, "label": self.label}
+
+
+@dataclass
+class NextPrompt:
+    field: str
+    label: str
+    input_type: str = "text"
+    required: bool = False
+    question: str = ""
+    options: List[PromptOption] = field(default_factory=list)
+    suggested_value: Any = None
+    skip_allowed: bool = False
+    manual_fallback: bool = False
+    def to_dict(self) -> Dict[str, Any]:
+        return {"field": self.field, "label": self.label, "input_type": self.input_type,
+                "required": self.required, "question": self.question,
+                "options": [o.to_dict() if hasattr(o, "to_dict") else o for o in self.options],
+                "suggested_value": self.suggested_value, "skip_allowed": self.skip_allowed,
+                "manual_fallback": self.manual_fallback}
+
+
+@dataclass
 class ConversationState:
     """State of the AI conversation for gathering listing details."""
     session_id: str
@@ -123,6 +150,13 @@ class ConversationState:
     questions_asked: List[str] = field(default_factory=list)
     current_question: Optional[str] = None
     is_complete: bool = False
+    next_prompt: Optional[NextPrompt] = None
+    required_aspects: List[Dict[str, Any]] = field(default_factory=list)
+    skipped_fields: List[str] = field(default_factory=list)
+    attempts: Dict[str, int] = field(default_factory=dict)
+    suggested_fields: Dict[str, Any] = field(default_factory=dict)
+    missing_required: List[str] = field(default_factory=list)
+    draft_ready: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -134,6 +168,13 @@ class ConversationState:
             "questions_asked": self.questions_asked,
             "current_question": self.current_question,
             "is_complete": self.is_complete,
+            "next_prompt": self.next_prompt.to_dict() if self.next_prompt else None,
+            "required_aspects": self.required_aspects,
+            "skipped_fields": self.skipped_fields,
+            "attempts": self.attempts,
+            "suggested_fields": self.suggested_fields,
+            "missing_required": self.missing_required,
+            "draft_ready": self.draft_ready,
         }
 
 
