@@ -30,9 +30,11 @@ Product intake → Vision/Gemini analysis → structured item data
 
 The design spec for AI List Assist's target experience covers three personas — Bulk Reseller, Consumer, and Admin — across 24 steps, with AI touch-points mapped per persona and a human-in-the-loop review queue before anything publishes.
 
-![ListAI user flow v2.4](docs/images/listai-user-flow-v2.4.png)
+[![AI List Assist user flow v2.4: Bulk Reseller, Consumer, and Admin personas; Human Review Gate routing confidence below 0.85 to the human review queue; steps labeled Implemented or Designed](docs/images/ai-list-assist-user-flow.svg)](https://www.figma.com/design/mUfNF7KApp6SRXZBcPpSka/AI-List-Assist-Android-Med?node-id=1-3)
 
-[View the design spec in Figma](https://www.figma.com/design/mUfNF7KApp6SRXZBcPpSka/AI-List-Assist-Android-Med)
+*AI List Assist user flow (v2.4), linked to the Figma design. Steps are labeled **Implemented** or **Designed** in the diagram and the table below. The 0.85 gate means confidence below 0.85 routes to the Human Review Queue and blocks listing action; confidence at or above 0.85 continues drafting for review — passing the gate does not grant approval, and publishing is off by default.*
+
+[View the design spec in Figma](https://www.figma.com/design/mUfNF7KApp6SRXZBcPpSka/AI-List-Assist-Android-Med?node-id=1-3)
 
 > This is a design specification, not a description of shipped functionality. The table below separates what is implemented today from what is designed.
 
