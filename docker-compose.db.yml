@@ -5,7 +5,7 @@ services:
     image: postgres:15-alpine
     environment:
       POSTGRES_USER: ai_user
-      POSTGRES_PASSWORD: ai_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set via Doppler}
       POSTGRES_DB: ebay_market_data
     ports:
       - "5432:5432"
