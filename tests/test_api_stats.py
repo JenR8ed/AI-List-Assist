@@ -61,7 +61,8 @@ def test_get_stats_error(client):
 
         assert response.status_code == 500
         data = json.loads(response.data)
-        assert data.get('error') == "Database error"
+        assert data.get('error') == "An internal server error occurred."
+        assert "Database error" not in response.get_data(as_text=True)
 
 def test_get_stats_unauthorized(client):
     """Test get_stats endpoint requires authorization."""
