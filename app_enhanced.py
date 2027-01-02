@@ -457,7 +457,8 @@ def answer_question():
             "missing_required": state.missing_required, "draft_ready": state.draft_ready
         })
     except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+        logger.warning("Conversation validation error: %s", e)
+        return jsonify({"error": "Invalid request."}), 400
     except Exception as e:
         logger.exception("API Error")
         return jsonify({"error": "An internal server error occurred."}), 500
@@ -748,7 +749,7 @@ def get_stats():
         return jsonify(stats)
     except Exception as e:
         app.logger.error(f"Error getting stats: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'An internal server error occurred.'}), 500
 
 @app.route('/api/valuations/<valuation_id>', methods=['GET'])
 @require_api_key
